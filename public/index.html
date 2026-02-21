@@ -23,21 +23,22 @@
   <body>
     <main class="app">
       <h1>Dimbim — Messages + Appels</h1>
-      <p class="small">Version sans dépendances externes côté serveur. Connecte-toi avec email et/ou téléphone, puis discute et appelle.</p>
+      <p class="small">Avec persistance des données + connexion sécurisée (mot de passe hashé côté serveur).</p>
       <section class="grid">
         <article class="card">
           <h2>Ton compte</h2>
           <label>Nom affiché</label><input id="displayName" placeholder="Ex: Karim" />
           <label>Email</label><input id="email" placeholder="moi@mail.com" />
           <label>Téléphone</label><input id="phone" placeholder="+33612345678" />
-          <button id="connectBtn">Se connecter</button>
+          <label>Mot de passe (min 8)</label><input id="password" type="password" placeholder="••••••••" />
+          <button id="connectBtn">Connexion / Inscription</button>
           <button id="disconnectBtn" class="secondary">Se déconnecter</button>
           <p class="small" id="status">Non connecté</p>
           <p class="small" id="presence">Utilisateurs connectés: 0</p>
         </article>
 
         <article class="card">
-          <h2>Contacts</h2>
+          <h2>Contacts (persistés serveur)</h2>
           <label>Nom du contact</label><input id="contactName" placeholder="Ex: Sarah" />
           <label>Email ou téléphone</label><input id="contactTarget" placeholder="sarah@mail.com ou +336..." />
           <button id="addContactBtn">Ajouter le contact</button>
@@ -48,7 +49,7 @@
           <h2>Messagerie</h2>
           <label>Cible (email ou téléphone)</label><input id="messageTarget" placeholder="Email/numéro" />
           <label>Message</label><textarea id="messageText" rows="3" placeholder="Écris ton message..."></textarea>
-          <button id="sendMessageBtn">Envoyer</button>
+          <div class="row"><button id="sendMessageBtn">Envoyer</button><button id="loadHistoryBtn" class="secondary">Charger historique</button></div>
           <div id="messageLogs" class="logs"></div>
         </article>
 

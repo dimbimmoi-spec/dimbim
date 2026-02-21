@@ -1,6 +1,6 @@
 const state = {
   me: null,
-  token: null,
+  token: localStorage.getItem('dimbim-token') || null,
   contacts: [],
   currentCallTarget: null,
   localStream: null,
@@ -12,6 +12,7 @@ const els = {
   displayName: document.querySelector('#displayName'),
   email: document.querySelector('#email'),
   phone: document.querySelector('#phone'),
+  password: document.querySelector('#password'),
   connectBtn: document.querySelector('#connectBtn'),
   disconnectBtn: document.querySelector('#disconnectBtn'),
   status: document.querySelector('#status'),
@@ -23,6 +24,7 @@ const els = {
   messageTarget: document.querySelector('#messageTarget'),
   messageText: document.querySelector('#messageText'),
   sendMessageBtn: document.querySelector('#sendMessageBtn'),
+  loadHistoryBtn: document.querySelector('#loadHistoryBtn'),
   messageLogs: document.querySelector('#messageLogs'),
   callTarget: document.querySelector('#callTarget'),
   startCallBtn: document.querySelector('#startCallBtn'),
@@ -32,9 +34,6 @@ const els = {
   remoteVideo: document.querySelector('#remoteVideo')
 };
 
-const contactsKey = 'dimbim-contacts';
-const tokenKey = 'dimbim-token';
-
 const appendLog = (text) => {
   const p = document.createElement('p');
   p.className = 'small';
@@ -42,29 +41,25 @@ const appendLog = (text) => {
   els.messageLogs.prepend(p);
 };
 
-const api = async (path, payload) => {
+const authHeaders = () => (state.token ? { Authorization: `Bearer ${state.token}` } : {});
+
+const api = async (path, { method = 'POST', payload, withAuth = false } = {}) => {
   const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    method,
+    headers: {
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+      ...(withAuth ? authHeaders() : {})
+    },
+    body: payload ? JSON.stringify(payload) : undefined
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Erreur API');
   return data;
 };
 
-const saveContacts = () => localStorage.setItem(contactsKey, JSON.stringify(state.contacts));
-const loadContacts = () => {
-  try {
-    state.contacts = JSON.parse(localStorage.getItem(contactsKey) || '[]');
-  } catch {
-    state.contacts = [];
-  }
-};
-
 const renderContacts = () => {
   els.contactsList.innerHTML = '';
-  state.contacts.forEach((contact, index) => {
+  state.contacts.forEach((contact) => {
     const li = document.createElement('li');
     li.innerHTML = `<strong>${contact.name}</strong><br><span class="small">${contact.target}</span>`;
     li.addEventListener('click', () => {
@@ -75,15 +70,27 @@ const renderContacts = () => {
     const removeBtn = document.createElement('button');
     removeBtn.textContent = 'Supprimer';
     removeBtn.className = 'secondary';
-    removeBtn.onclick = (event) => {
+    removeBtn.onclick = async (event) => {
       event.stopPropagation();
-      state.contacts.splice(index, 1);
-      saveContacts();
-      renderContacts();
+      try {
+        const out = await api(`/api/contacts/${contact.id}`, { method: 'DELETE', withAuth: true });
+        state.contacts = out.contacts;
+        renderContacts();
+      } catch (error) {
+        appendLog(`❌ ${error.message}`);
+      }
     };
+
     li.appendChild(removeBtn);
     els.contactsList.appendChild(li);
   });
+};
+
+const syncContacts = async () => {
+  if (!state.token) return;
+  const out = await api('/api/contacts', { method: 'GET', withAuth: true });
+  state.contacts = out.contacts;
+  renderContacts();
 };
 
 const connectEvents = () => {
@@ -98,7 +105,8 @@ const connectEvents = () => {
     state.me = data.me;
     els.status.textContent = `Connecté: ${data.me.displayName} (${data.me.email || data.me.phone})`;
     els.presence.textContent = `Utilisateurs connectés: ${data.connectedUsers}`;
-    appendLog('Connexion réussie ✅');
+    appendLog('Connexion sécurisée ✅');
+    syncContacts().catch(() => {});
   });
 
   events.addEventListener('presence-update', (event) => {
@@ -108,7 +116,7 @@ const connectEvents = () => {
 
   events.addEventListener('new-message', (event) => {
     const data = JSON.parse(event.data);
-    appendLog(`[${new Date(data.createdAt).toLocaleTimeString()}] ${data.from.displayName}: ${data.text}`);
+    appendLog(`[${new Date(data.createdAt).toLocaleTimeString()}] ${data.fromDisplayName}: ${data.text}`);
   });
 
   events.addEventListener('incoming-call', async (event) => {
@@ -120,7 +128,10 @@ const connectEvents = () => {
     await state.peer.setRemoteDescription(new RTCSessionDescription(data.offer));
     const answer = await state.peer.createAnswer();
     await state.peer.setLocalDescription(answer);
-    await api('/api/call/answer', { token: state.token, target: data.from.email || data.from.phone, answer });
+    await api('/api/call/answer', {
+      payload: { target: data.from.email || data.from.phone, answer },
+      withAuth: true
+    });
     els.callStatus.textContent = `En appel avec ${data.from.displayName}`;
   });
 
@@ -134,7 +145,11 @@ const connectEvents = () => {
   events.addEventListener('ice-candidate', async (event) => {
     const data = JSON.parse(event.data);
     if (!state.peer) return;
-    await state.peer.addIceCandidate(new RTCIceCandidate(data.candidate));
+    try {
+      await state.peer.addIceCandidate(new RTCIceCandidate(data.candidate));
+    } catch {
+      // ignore invalid candidates
+    }
   });
 
   events.addEventListener('call-ended', () => closeCall());
@@ -156,7 +171,10 @@ const createPeerConnection = (target) => {
 
   state.peer.onicecandidate = async (event) => {
     if (!event.candidate || !state.currentCallTarget) return;
-    await api('/api/call/ice', { token: state.token, target: state.currentCallTarget, candidate: event.candidate });
+    await api('/api/call/ice', {
+      payload: { target: state.currentCallTarget, candidate: event.candidate },
+      withAuth: true
+    });
   };
 
   state.localStream.getTracks().forEach((track) => state.peer.addTrack(track, state.localStream));
@@ -172,14 +190,16 @@ const closeCall = () => {
 
 els.connectBtn.onclick = async () => {
   try {
-    const data = await api('/api/register', {
-      displayName: els.displayName.value,
-      email: els.email.value,
-      phone: els.phone.value
+    const data = await api('/api/auth', {
+      payload: {
+        displayName: els.displayName.value,
+        email: els.email.value,
+        phone: els.phone.value,
+        password: els.password.value
+      }
     });
-    state.me = data.me;
-    state.token = data.me.token;
-    localStorage.setItem(tokenKey, state.token);
+    state.token = data.token;
+    localStorage.setItem('dimbim-token', state.token);
     connectEvents();
   } catch (error) {
     appendLog(`❌ ${error.message}`);
@@ -188,24 +208,36 @@ els.connectBtn.onclick = async () => {
 
 els.disconnectBtn.onclick = async () => {
   if (!state.token) return;
-  await api('/api/logout', { token: state.token });
+  try {
+    await api('/api/logout', { payload: {}, withAuth: true });
+  } catch {
+    // ignore
+  }
   if (state.events) state.events.close();
   state.events = null;
   state.me = null;
   state.token = null;
-  localStorage.removeItem(tokenKey);
+  state.contacts = [];
+  renderContacts();
+  localStorage.removeItem('dimbim-token');
   els.status.textContent = 'Non connecté';
 };
 
-els.addContactBtn.onclick = () => {
+els.addContactBtn.onclick = async () => {
+  if (!state.token) return appendLog('❌ Connecte-toi d’abord');
   const name = els.contactName.value.trim();
   const target = els.contactTarget.value.trim();
   if (!name || !target) return;
-  state.contacts.push({ name, target });
-  saveContacts();
-  renderContacts();
-  els.contactName.value = '';
-  els.contactTarget.value = '';
+
+  try {
+    const out = await api('/api/contacts', { payload: { name, target }, withAuth: true });
+    state.contacts = out.contacts;
+    renderContacts();
+    els.contactName.value = '';
+    els.contactTarget.value = '';
+  } catch (error) {
+    appendLog(`❌ ${error.message}`);
+  }
 };
 
 els.sendMessageBtn.onclick = async () => {
@@ -213,10 +245,29 @@ els.sendMessageBtn.onclick = async () => {
   const target = els.messageTarget.value.trim();
   const text = els.messageText.value.trim();
   if (!target || !text) return;
+
   try {
-    const out = await api('/api/message', { token: state.token, target, text });
-    appendLog(`➡️ To ${out.target}: ${out.text}`);
+    const out = await api('/api/message', { payload: { target, text }, withAuth: true });
+    appendLog(`➡️ To ${out.message.to}: ${out.message.text}`);
     els.messageText.value = '';
+  } catch (error) {
+    appendLog(`❌ ${error.message}`);
+  }
+};
+
+els.loadHistoryBtn.onclick = async () => {
+  if (!state.token) return appendLog('❌ Connecte-toi d’abord');
+  const target = els.messageTarget.value.trim();
+  if (!target) return appendLog('❌ Cible manquante');
+
+  try {
+    const out = await api(`/api/messages?target=${encodeURIComponent(target)}`, {
+      method: 'GET',
+      withAuth: true
+    });
+    out.messages.forEach((msg) => {
+      appendLog(`[${new Date(msg.createdAt).toLocaleTimeString()}] ${msg.fromDisplayName}: ${msg.text}`);
+    });
   } catch (error) {
     appendLog(`❌ ${error.message}`);
   }
@@ -227,11 +278,17 @@ els.startCallBtn.onclick = async () => {
     if (!state.token) throw new Error('Connecte-toi d’abord');
     const target = els.callTarget.value.trim();
     if (!target) throw new Error('Cible manquante');
+
     await ensureMedia();
     createPeerConnection(target);
     const offer = await state.peer.createOffer();
     await state.peer.setLocalDescription(offer);
-    await api('/api/call/start', { token: state.token, target, offer });
+
+    await api('/api/call/start', {
+      payload: { target, offer },
+      withAuth: true
+    });
+
     els.callStatus.textContent = `Appel en cours vers ${target}...`;
   } catch (error) {
     els.callStatus.textContent = `Erreur appel: ${error.message}`;
@@ -239,17 +296,17 @@ els.startCallBtn.onclick = async () => {
 };
 
 els.endCallBtn.onclick = async () => {
-  if (state.token && state.currentCallTarget) {
-    await api('/api/call/end', { token: state.token, target: state.currentCallTarget });
+  try {
+    if (state.token && state.currentCallTarget) {
+      await api('/api/call/end', {
+        payload: { target: state.currentCallTarget },
+        withAuth: true
+      });
+    }
+  } catch {
+    // ignore
   }
   closeCall();
 };
 
-loadContacts();
-renderContacts();
-
-const savedToken = localStorage.getItem(tokenKey);
-if (savedToken) {
-  state.token = savedToken;
-  connectEvents();
-}
+if (state.token) connectEvents();
