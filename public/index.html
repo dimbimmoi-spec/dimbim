@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dimbim Chat & Calls</title>
+    <style>
+      :root { color-scheme: dark; --card:#151c33; --accent:#5b8cff; --text:#eef2ff; --muted:#a5b0d4; }
+      body { margin:0; font-family:Inter,system-ui,sans-serif; background:linear-gradient(150deg,#070b18,#111a35 60%,#1a2442); color:var(--text); }
+      .app { max-width:1100px; margin:0 auto; padding:20px; }
+      .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+      .card { background:rgba(21,28,51,.95); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:16px; }
+      label{display:block;font-size:.88rem;color:var(--muted);margin:10px 0 4px}
+      input,textarea,button{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.15);padding:10px;background:#0f1730;color:var(--text)}
+      button{margin-top:8px;border:none;cursor:pointer;background:var(--accent);font-weight:600}
+      button.secondary{background:#253560}.row{display:flex;gap:10px}.row>*{flex:1}
+      ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+      li{background:#0d1429;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px;font-size:.92rem}
+      .logs{min-height:160px;max-height:260px;overflow:auto;background:#0d1429;border-radius:10px;padding:10px;border:1px solid rgba(255,255,255,.08)}
+      .small{color:var(--muted);font-size:.88rem} video{width:100%;border-radius:10px;background:#000;min-height:150px}
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <h1>Dimbim — Messages + Appels</h1>
+      <p class="small">Version sans dépendances externes côté serveur. Connecte-toi avec email et/ou téléphone, puis discute et appelle.</p>
+      <section class="grid">
+        <article class="card">
+          <h2>Ton compte</h2>
+          <label>Nom affiché</label><input id="displayName" placeholder="Ex: Karim" />
+          <label>Email</label><input id="email" placeholder="moi@mail.com" />
+          <label>Téléphone</label><input id="phone" placeholder="+33612345678" />
+          <button id="connectBtn">Se connecter</button>
+          <button id="disconnectBtn" class="secondary">Se déconnecter</button>
+          <p class="small" id="status">Non connecté</p>
+          <p class="small" id="presence">Utilisateurs connectés: 0</p>
+        </article>
+
+        <article class="card">
+          <h2>Contacts</h2>
+          <label>Nom du contact</label><input id="contactName" placeholder="Ex: Sarah" />
+          <label>Email ou téléphone</label><input id="contactTarget" placeholder="sarah@mail.com ou +336..." />
+          <button id="addContactBtn">Ajouter le contact</button>
+          <ul id="contactsList"></ul>
+        </article>
+
+        <article class="card">
+          <h2>Messagerie</h2>
+          <label>Cible (email ou téléphone)</label><input id="messageTarget" placeholder="Email/numéro" />
+          <label>Message</label><textarea id="messageText" rows="3" placeholder="Écris ton message..."></textarea>
+          <button id="sendMessageBtn">Envoyer</button>
+          <div id="messageLogs" class="logs"></div>
+        </article>
+
+        <article class="card">
+          <h2>Appels</h2>
+          <label>Cible (email ou téléphone)</label><input id="callTarget" placeholder="Email/numéro" />
+          <div class="row"><button id="startCallBtn">Démarrer l'appel</button><button id="endCallBtn" class="secondary">Terminer</button></div>
+          <p class="small" id="callStatus">Aucun appel en cours</p>
+          <div class="row">
+            <div><p class="small">Ta vidéo</p><video id="localVideo" autoplay muted playsinline></video></div>
+            <div><p class="small">Vidéo distante</p><video id="remoteVideo" autoplay playsinline></video></div>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
