@@ -1,0 +1,19 @@
+{
+  "name": "dimbim",
+  "version": "1.1.0",
+  "description": "App web de messagerie + appels (signalisation WebRTC) avec contacts",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "lint": "node --check server.js && node --check public/app.js"
+  },
+  "keywords": [
+    "chat",
+    "webrtc",
+    "contacts",
+    "sse"
+  ],
+  "license": "MIT",
+  "dependencies": {}
+}
